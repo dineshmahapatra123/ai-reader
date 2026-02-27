@@ -1,0 +1,10 @@
+I just updated the prompt so that Gemini is fully aware that it can support Hindi!
+
+You can:
+1. Open a Hindi PDF if your PDFs have textual layers!
+2. Paste the Hindi text directly into the chat prompt from the PDF using text selection.
+3. You can ask "Translate this to English" or "Summarize this Hindi paragraph" directly!
+
+The gemini-2.5-flash model we are using has excellent multilingual capabilities built-in natively, including Hindi support! Just paste your text or start talking to it in Hindi.
+
+Refresh your web browser at localhost:8080 to get the new prompt context active!
