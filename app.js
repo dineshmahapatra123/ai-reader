@@ -105,12 +105,14 @@ function handleDocumentLoad(file) {
             });
 
             // Text selection → Ask AI
-            rendition.on("selected", (cfiRange, contents) => {
-                const sel = contents.window.getSelection();
-                selectedText = sel.toString().trim();
-                if (selectedText) {
-                    document.getElementById('selection-popup').classList.remove('hidden');
-                }
+            rendition.on("selected", (cfiRange) => {
+                book.getRange(cfiRange).then(range => {
+                    const text = range.toString().trim();
+                    if (text) {
+                        selectedText = text;
+                        document.getElementById('selection-popup').classList.remove('hidden');
+                    }
+                });
             });
 
             // ePub.js uses an iframe internally, which swallows keyboard events.
@@ -606,7 +608,9 @@ document.getElementById('ask-ai-btn').addEventListener('click', () => {
 
 document.addEventListener('click', (e) => {
     const popup = document.getElementById('selection-popup');
-    if (!popup.contains(e.target)) {
+    if (popup.classList.contains('hidden')) return;
+    // Only dismiss if clicking in the main document outside the popup
+    if (!popup.contains(e.target) && !document.getElementById('epub-viewer').contains(e.target)) {
         popup.classList.add('hidden');
     }
 });
