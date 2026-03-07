@@ -47,7 +47,9 @@ epubFontSizeInput.value = defaultEpubFontSize;
 // --- Document Management Using File Input ---
 let book = null;
 let rendition = null;
-let currentFontSize = defaultEpubFontSize; // Track font size percentage
+let currentFontSize = defaultEpubFontSize;
+let currentPdfUrl = null;
+let selectedText = '';
 
 pdfUpload.addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -59,17 +61,20 @@ pdfUpload.addEventListener('change', (e) => {
 // --- Generic Document Load Logic ---
 function handleDocumentLoad(file) {
     if (file.type === 'application/pdf') {
-        const fileURL = URL.createObjectURL(file);
+        if (currentPdfUrl) URL.revokeObjectURL(currentPdfUrl);
+        currentPdfUrl = URL.createObjectURL(file);
         // Load in iframe
-        pdfViewer.src = fileURL + "#toolbar=1&navpanes=0&scrollbar=1";
+        pdfViewer.src = currentPdfUrl + "#toolbar=1&navpanes=0&scrollbar=1";
 
         // Update UI
         uploadContainer.classList.add('hidden');
         pdfViewer.classList.remove('hidden');
         closeDocBtn.classList.remove('hidden');
     } else if (file.name.toLowerCase().endsWith('.epub') || file.type === 'application/epub+zip') {
+        document.getElementById('loading-overlay').classList.remove('hidden');
         const reader = new FileReader();
         reader.onload = function (e) {
+          try {
             const arrayBuffer = e.target.result;
 
             // Initialize ePub.js
@@ -90,7 +95,23 @@ function handleDocumentLoad(file) {
             });
             rendition.themes.fontSize(`${currentFontSize}%`);
 
-            rendition.display();
+            rendition.display().then(() => {
+                document.getElementById('loading-overlay').classList.add('hidden');
+            });
+
+            // Load Table of Contents
+            book.loaded.navigation.then(nav => {
+                buildTOC(nav.toc);
+            });
+
+            // Text selection → Ask AI
+            rendition.on("selected", (cfiRange, contents) => {
+                const sel = contents.window.getSelection();
+                selectedText = sel.toString().trim();
+                if (selectedText) {
+                    document.getElementById('selection-popup').classList.remove('hidden');
+                }
+            });
 
             // ePub.js uses an iframe internally, which swallows keyboard events.
             // We hook into its internal keyup event and dispatch it back to the main document
@@ -107,6 +128,11 @@ function handleDocumentLoad(file) {
             epubViewer.classList.remove('hidden');
             epubControls.classList.remove('hidden');
             closeDocBtn.classList.remove('hidden');
+          } catch (err) {
+            document.getElementById('loading-overlay').classList.add('hidden');
+            console.error('Error loading EPUB:', err);
+            alert('Failed to load EPUB. The file may be corrupted or unsupported.');
+          }
         };
         reader.readAsArrayBuffer(file);
     } else {
@@ -158,6 +184,10 @@ document.addEventListener('keyup', (e) => {
 // --- Close Document Logic ---
 closeDocBtn.addEventListener('click', () => {
     // Clear PDF
+    if (currentPdfUrl) {
+        URL.revokeObjectURL(currentPdfUrl);
+        currentPdfUrl = null;
+    }
     pdfViewer.src = '';
     pdfViewer.classList.add('hidden');
 
@@ -166,15 +196,20 @@ closeDocBtn.addEventListener('click', () => {
         book.destroy();
         book = null;
         rendition = null;
-        epubViewer.innerHTML = ''; // Ensure canvas is cleared
+        epubViewer.innerHTML = '';
     }
     epubViewer.classList.add('hidden');
     epubControls.classList.add('hidden');
 
+    // Hide TOC and selection popup
+    document.getElementById('toc-sidebar').classList.add('hidden');
+    document.getElementById('selection-popup').classList.add('hidden');
+    document.getElementById('toc-list').innerHTML = '';
+
     // Reset Shared UI
     closeDocBtn.classList.add('hidden');
     uploadContainer.classList.remove('hidden');
-    pdfUpload.value = ''; // clear the file input
+    pdfUpload.value = '';
 });
 
 // Drag and drop for PDF
@@ -319,9 +354,9 @@ sendBtn.disabled = true;
 if (typeof marked !== 'undefined') {
     marked.setOptions({
         highlight: function (code, lang) {
-            if (typeof highlight !== 'undefined') {
-                const language = highlight.getLanguage(lang) ? lang : 'plaintext';
-                return highlight.highlight(code, { language }).value;
+            if (typeof hljs !== 'undefined') {
+                const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+                return hljs.highlight(code, { language }).value;
             }
             return code;
         }
@@ -451,3 +486,127 @@ async function sendMessage() {
         chatContext.pop();
     }
 }
+
+// --- Theme Toggle ---
+const themeToggleBtn = document.getElementById('theme-toggle-btn');
+(function initTheme() {
+    const saved = localStorage.getItem('reader_theme');
+    if (saved === 'light') {
+        document.body.classList.add('light-theme');
+        themeToggleBtn.querySelector('i').classList.replace('fa-moon', 'fa-sun');
+    }
+})();
+
+themeToggleBtn.addEventListener('click', () => {
+    const isLight = document.body.classList.toggle('light-theme');
+    const icon = themeToggleBtn.querySelector('i');
+    icon.classList.replace(isLight ? 'fa-moon' : 'fa-sun', isLight ? 'fa-sun' : 'fa-moon');
+    localStorage.setItem('reader_theme', isLight ? 'light' : 'dark');
+});
+
+// --- Chat History Persistence ---
+function saveChatHistory() {
+    const messages = [];
+    chatHistory.querySelectorAll('.message').forEach(msg => {
+        if (msg.classList.contains('system-message')) return;
+        messages.push({
+            html: msg.innerHTML,
+            isUser: msg.classList.contains('user-message')
+        });
+    });
+    localStorage.setItem('reader_chat_messages', JSON.stringify(messages));
+    localStorage.setItem('reader_chat_context', JSON.stringify(chatContext));
+}
+
+function loadChatHistory() {
+    try {
+        const saved = localStorage.getItem('reader_chat_messages');
+        const savedCtx = localStorage.getItem('reader_chat_context');
+        if (saved) {
+            JSON.parse(saved).forEach(msg => {
+                const div = document.createElement('div');
+                div.classList.add('message', msg.isUser ? 'user-message' : 'ai-message');
+                div.innerHTML = DOMPurify.sanitize(msg.html);
+                chatHistory.appendChild(div);
+            });
+            chatHistory.scrollTo({ top: chatHistory.scrollHeight });
+        }
+        if (savedCtx) {
+            chatContext = JSON.parse(savedCtx);
+        }
+    } catch (e) {
+        console.warn('Failed to load chat history:', e);
+        localStorage.removeItem('reader_chat_messages');
+        localStorage.removeItem('reader_chat_context');
+    }
+}
+
+loadChatHistory();
+
+// Patch addMessageToUI to persist chat
+const _origAddMessage = addMessageToUI;
+addMessageToUI = function (message, isUser) {
+    const result = _origAddMessage(message, isUser);
+    saveChatHistory();
+    return result;
+};
+
+// --- Clear Chat ---
+document.getElementById('clear-chat-btn').addEventListener('click', () => {
+    chatHistory.querySelectorAll('.message:not(.system-message)').forEach(m => m.remove());
+    chatContext = [
+        { role: "user", parts: [{ text: "You are an intelligent AI assistant built into a document reader app. Help the user understand, summarize, translate, and interact with document text. Keep answers accurate and well-formatted." }] },
+        { role: "model", parts: [{ text: "I'm ready to help! Paste text from your document or ask me anything." }] }
+    ];
+    localStorage.removeItem('reader_chat_messages');
+    localStorage.removeItem('reader_chat_context');
+});
+
+// --- TOC Sidebar ---
+function buildTOC(toc) {
+    const tocList = document.getElementById('toc-list');
+    tocList.innerHTML = '';
+    function addItems(items, depth) {
+        items.forEach(ch => {
+            const a = document.createElement('a');
+            a.classList.add('toc-item');
+            if (depth > 0) a.classList.add('toc-subitem');
+            a.textContent = ch.label.trim();
+            a.href = '#';
+            a.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (rendition) rendition.display(ch.href);
+                document.getElementById('toc-sidebar').classList.add('hidden');
+            });
+            tocList.appendChild(a);
+            if (ch.subitems && ch.subitems.length) addItems(ch.subitems, depth + 1);
+        });
+    }
+    addItems(toc, 0);
+}
+
+document.getElementById('epub-toc').addEventListener('click', () => {
+    document.getElementById('toc-sidebar').classList.toggle('hidden');
+});
+
+document.getElementById('close-toc-btn').addEventListener('click', () => {
+    document.getElementById('toc-sidebar').classList.add('hidden');
+});
+
+// --- Text Selection Popup ---
+document.getElementById('ask-ai-btn').addEventListener('click', () => {
+    if (selectedText) {
+        chatInput.value = `Regarding this text from the document:\n\n"${selectedText}"\n\nPlease explain or summarize this.`;
+        chatInput.dispatchEvent(new Event('input'));
+        chatInput.focus();
+        document.getElementById('selection-popup').classList.add('hidden');
+        selectedText = '';
+    }
+});
+
+document.addEventListener('click', (e) => {
+    const popup = document.getElementById('selection-popup');
+    if (!popup.contains(e.target)) {
+        popup.classList.add('hidden');
+    }
+});

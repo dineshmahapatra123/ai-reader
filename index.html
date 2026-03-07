@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI PDF Reader</title>
+    <title>AI Reader</title>
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <!-- Font Awesome for Icons -->
@@ -32,6 +32,8 @@
 
             <div id="epub-viewer" class="viewer-container hidden"></div>
             <div id="epub-controls" class="epub-controls hidden">
+                <button id="epub-toc" class="icon-btn" title="Table of Contents"><i
+                        class="fa-solid fa-list"></i></button>
                 <button id="epub-font-decrease" class="icon-btn" title="Decrease Font Size"><i
                         class="fa-solid fa-minus"></i></button>
                 <button id="epub-font-increase" class="icon-btn" title="Increase Font Size"><i
@@ -40,6 +42,25 @@
                         class="fa-solid fa-chevron-left"></i></button>
                 <button id="epub-next" class="icon-btn" title="Next Page"><i
                         class="fa-solid fa-chevron-left fa-flip-horizontal"></i></button>
+            </div>
+
+            <div id="loading-overlay" class="loading-overlay hidden">
+                <div class="spinner"></div>
+                <p>Loading document...</p>
+            </div>
+
+            <div id="toc-sidebar" class="toc-sidebar hidden">
+                <header class="toc-header">
+                    <h3>Table of Contents</h3>
+                    <button id="close-toc-btn" class="icon-btn"><i class="fa-solid fa-xmark"></i></button>
+                </header>
+                <div id="toc-list" class="toc-list"></div>
+            </div>
+
+            <div id="selection-popup" class="selection-popup hidden">
+                <button id="ask-ai-btn" class="btn btn-primary btn-sm">
+                    <i class="fa-solid fa-sparkles"></i> Ask AI
+                </button>
             </div>
 
             <button id="close-doc-btn" class="close-pdf-btn hidden" title="Close Document">
@@ -56,9 +77,17 @@
                     <i class="fa-solid fa-sparkles text-accent"></i>
                     <h2>AI Assistant</h2>
                 </div>
-                <button id="settings-btn" class="icon-btn" title="Settings">
-                    <i class="fa-solid fa-gear"></i>
-                </button>
+                <div class="header-actions">
+                    <button id="clear-chat-btn" class="icon-btn" title="Clear Chat">
+                        <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                    <button id="theme-toggle-btn" class="icon-btn" title="Toggle Theme">
+                        <i class="fa-solid fa-moon"></i>
+                    </button>
+                    <button id="settings-btn" class="icon-btn" title="Settings">
+                        <i class="fa-solid fa-gear"></i>
+                    </button>
+                </div>
             </header>
 
             <div id="chat-history" class="chat-history">
